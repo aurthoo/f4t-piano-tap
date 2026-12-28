@@ -1,23 +1,23 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-interface GameStore {
+interface PianoTapStore {
   best: number;
   muted: boolean;
-  setBest: (b: number) => void;
+  setBest: (best: number) => void;
   setMuted: (muted: boolean) => void;
   toggleMuted: () => void;
 }
 
-export const useGameStore = create<GameStore>()(
+export const usePianoTapStore = create<PianoTapStore>()(
   persist(
     (set) => ({
       best: 0,
       muted: false,
-      setBest: (b) => set({ best: b }),
+      setBest: (best) => set({ best }),
       setMuted: (muted) => set({ muted }),
-      toggleMuted: () => set((s) => ({ muted: !s.muted })),
+      toggleMuted: () => set((state) => ({ muted: !state.muted })),
     }),
-    { name: "breakout-store" }
-  )
+    { name: "piano-tap-store" },
+  ),
 );

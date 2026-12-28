@@ -1,10 +1,10 @@
-# Breakout - Agents Documentation
+# Piano Tap - Agents Documentation
 
-This document provides guidelines and instructions for agents working on the Breakout Free4Talk External App project.
+This document provides guidelines and instructions for agents working on the Piano Tap Free4Talk External App project.
 
 ## Project Overview
 
-Breakout is a React + TypeScript + Vite-based brick breaker arcade game that runs as an External App within Free4Talk rooms. A paddle deflects a ball to destroy brick walls; the game has three lives and endless levels.
+Piano Tap is a React + TypeScript + Vite-based reaction tapping game that runs as an External App within Free4Talk rooms. Four columns of tiles scroll downward; tap the lowest black tile, and avoid white tiles. A wrong tap or a missed target ends the run.
 
 ## Development Commands
 
@@ -35,49 +35,51 @@ Breakout is a React + TypeScript + Vite-based brick breaker arcade game that run
 
 ### Game Store (Zustand)
 
-- Store located at `src/store/gameStore.ts`
-- Uses `persist` middleware with name `breakout-store`
-- State: `best` (number, all-time high score in points), `muted` (boolean)
+- Store located at `src/store/pianoTapStore.ts`
+- Uses `persist` middleware with name `piano-tap-store`
+- State: `best` (number, all-time high tile count), `muted` (boolean)
 - Actions: `setBest`, `setMuted`, `toggleMuted`
-- The persisted `best` is a score in points. The old Ant Jump store (`antjump-store`, heights in pixels) is not read; its saved value is orphaned.
+- The old `breakout-store` key is not read; its saved value is orphaned.
 
 ### Free4Talk Store (Zustand)
 
 - Store located at `src/store/free4talkStore.ts`
-- In-memory shared state: `me`, `participantList`, `participantScores`, `displayMode`, `isReady`, and `myBestScore` (local player's best score in points)
+- In-memory shared state: `me`, `participantList`, `participantScores`, `displayMode`, `isReady`, and `myBestScore` (local player's best score)
 - Actions: `setMe`, `setParticipantList`, `setParticipantScore`, `setMyBestScore`, `setDisplayMode`, `setReady`
 - The Free4Talk client stays outside the store and is cached in `App.tsx` with a ref
 
 ### Game Logic
 
-- Pure module: `src/utils/breakout.ts` (no DOM, no audio, no React)
-- Constants: canvas 480×640, play area, paddle/ball sizes, brick grid, row colors
-- Types: `GamePhase`, `Brick`, `Particle`, `TrailPoint`, `Paddle`, `Ball`, `BreakoutWorld`, `BreakoutEvent`, `GameResult`, `InputState`
-- Functions: `baseSpeed`, `rowCount`, `medalFor`, `buildBricks`, `createWorld`, `startWorld`, `prepareServe`, `launch`, `nextLevel`, `finishGame`, `step`
-- `step(world, dt, input)` mutates the world and returns `{ events, result }`. `dt` is in 60fps frames (capped at 2.5); events drive sound effects, and `result` carries the game-over payload
-- `Game.tsx` owns the canvas, DPR scaling, rAF loop, pointer/keyboard input, HUD/overlays, and Web Audio
+- Pure module: `src/utils/pianoTap.ts` (no DOM, no audio, no React)
+- Constants: canvas 480×640, 4 columns, 160px cells, `ENTRY=720`, `MISS_AT=800`, speed range 2.4–5.2
+- Types: `Phase`, `EndReason`, `Tile`, `PianoTapState`
+- Functions: `createTileSequence`, `createPreviewState`, `startRun`, `speedFor`, `tileY`, `guideFor`, `advance`, `tapColumn`
+- `advance`/`tapColumn` return immutable next states; `dt` is in 60fps frames (capped at 2.5). Game over reasons are `wrong` and `miss`; best-score updates live in the component/store
+- `PianoTap.tsx` owns the canvas, DPR scaling, rAF loop, pointer/keyboard input, HUD/overlays, and Web Audio
+- `src/utils/audio.ts` owns the Web Audio tones and mute guard
 
 ## Project Structure
 
 ```
-f4t-breakout/
+f4t-piano-tap/
 ├── src/
 │   ├── App.tsx               # Root with Free4Talk integration and mute-on-minimize
 │   ├── App.css               # Layout, canvas, HUD, overlays
 │   ├── main.tsx              # React root
 │   ├── components/
-│   │   └── Game.tsx          # Breakout canvas component (input, loop, HUD, audio)
+│   │   └── PianoTap.tsx      # Piano Tap canvas component (input, loop, HUD, audio)
 │   ├── store/
 │   │   ├── free4talkStore.ts # Free4Talk participant and room state
-│   │   └── gameStore.ts      # Best score and mute state (persisted)
+│   │   └── pianoTapStore.ts  # Best score and mute state (persisted)
 │   └── utils/
-│       └── breakout.ts       # Pure game logic, constants, types
+│       ├── pianoTap.ts       # Pure game logic, constants, types
+│       └── audio.ts          # Web Audio sound effects
 ├── public/
 │   ├── free4talk.js          # Free4Talk API client
 │   ├── icon.png              # 48×48 app icon
 │   └── favicon.svg
 ├── tests/
-│   ├── breakout.test.ts      # Pure logic tests (Vitest)
+│   ├── pianoTap.test.ts      # Pure logic tests (Vitest)
 │   ├── free4talkStore.test.mjs
 │   └── responsive-layout.test.mjs
 ├── vite.config.ts
@@ -106,7 +108,7 @@ Listen for these CustomEvents on `window`:
 | `free4talk:participant-list` | `{ from, data: [{ id, role }] }`          | Updated participant list         |
 | `free4talk:display-mode`     | `{ from, data: 'NORMAL' \| 'MINIMIZED' }` | Display mode change              |
 | `free4talk:ready`            | `{ from, data }`                          | Initialization complete          |
-| `free4talk:message`        | `{ from, data: string }`                  | Message from another participant |
+| `free4talk:message`          | `{ from, data: string }`                  | Message from another participant |
 
 ### Display Mode Handling
 
@@ -115,14 +117,14 @@ When display mode is `MINIMIZED`, the app must be silent. `App.tsx` stores the m
 ### App Shell
 
 - Free4Talk handshake, event store, best-score sync, responsive canvas sizing, footer, and share button stay outside the game logic
-- `App.tsx` owns the Free4Talk client ref and event listeners; `Game.tsx` owns only the game
+- `App.tsx` owns the Free4Talk client ref and event listeners; `PianoTap.tsx` owns only the game
 
 ## Testing
 
 ### Unit Tests
 
-- `pnpm test` runs the Node test runner for stores/layout and Vitest for the pure Breakout logic
-- Logic tests cover board setup, serve/launch, paddle and brick collisions, scoring, lost lives, game over/best, and level advancement
+- `pnpm test` runs the Node test runner for stores/layout and Vitest for the pure Piano Tap rules
+- Logic tests cover the 900-tile sequence (valid columns, no adjacent repeats), preview/start states, correct and wrong taps, the below-entry ignore, the miss threshold, the speed curve/cap, and the guide fade
 
 ### Local Testing
 
@@ -139,9 +141,8 @@ When display mode is `MINIMIZED`, the app must be silent. `App.tsx` stores the m
 - [ ] `free4talk:me` event received with participant ID
 - [ ] `free4talk:participant-list` updated correctly
 - [ ] `free4talk:display-mode` handled (audio mutes when minimized)
-- [ ] START launches the ball; mouse/touch/arrow keys move the paddle
-- [ ] Score increases as bricks break; level increments when the board clears
-- [ ] Dropping the ball costs a life; the third life shows the game-over overlay with medal, score, new-record badge, and best
+- [ ] START starts the run; mouse/touch or `D F J K` / `1 2 3 4` taps register
+- [ ] Score increases on correct taps; a white tap or missed target shows the game-over overlay with medal, score, new-record badge, and best
 - [ ] PLAY AGAIN resets the board; SHARE SCORE copies the score
 - [ ] Mute toggles and persists; best persists across reload
 - [ ] No console errors
@@ -166,8 +167,8 @@ Send email to `free4talk.help@gmail.com` with:
 ```
 Subject: Request to Publish an External App on Free4Talk
 
-App Name: Breakout
-App Description: A React-based brick breaker where a paddle smashes bricks through endless levels.
+App Name: Piano Tap
+App Description: A React-based reaction tapping game where you smash the lowest black tile before it scrolls past you.
 GitHub Username: your-username
 GitHub Repository: your-repo
 App Path: /

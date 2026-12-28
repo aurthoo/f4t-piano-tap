@@ -1,18 +1,18 @@
 import { useEffect, useRef } from "react";
 import "./App.css";
-import Game from "./components/Game";
+import PianoTap from "./components/PianoTap";
 import {
   useFree4TalkStore,
   type Free4TalkDisplayMode,
   type Free4TalkParticipant,
 } from "./store/free4talkStore";
-import { useGameStore } from "./store/gameStore";
+import { usePianoTapStore } from "./store/pianoTapStore";
 
 type Free4TalkEvent<T> = CustomEvent<{ from: string; data: T }>;
 
 function App() {
   const free4TalkRef = useRef<ReturnType<typeof window.Free4Talk> | null>(null);
-  const best = useGameStore((state) => state.best);
+  const best = usePianoTapStore((state) => state.best);
   const displayMode = useFree4TalkStore((state) => state.displayMode);
 
   useEffect(() => {
@@ -23,7 +23,7 @@ function App() {
   useEffect(() => {
     // The app must be silent while the room window is minimized.
     if (displayMode === "MINIMIZED") {
-      useGameStore.getState().setMuted(true);
+      usePianoTapStore.getState().setMuted(true);
     }
   }, [displayMode]);
 
@@ -97,7 +97,7 @@ function App() {
   return (
     <>
       <main>
-        <Game />
+        <PianoTap />
       </main>
       <div className="footer">Made by Aurtho · v1.0.0</div>
     </>

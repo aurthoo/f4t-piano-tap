@@ -1,4 +1,4 @@
-# Integration Protocol - Breakout Free4Talk App
+# Integration Protocol - Piano Tap Free4Talk App
 
 This document explains how External Apps communicate with Free4Talk using postMessage, handle participants, and render participant profiles.
 
@@ -54,10 +54,10 @@ window.addEventListener("free4talk:participant-list", (event) => {
 window.addEventListener("free4talk:display-mode", (event) => {
   const { from, data: displayMode } = event.detail;
   console.info("FROM", from, "display-mode", displayMode);
-  // Handle auto-mute when minimized. Breakout stores mute state in Zustand
+  // Handle auto-mute when minimized. Piano Tap stores mute state in Zustand
   // and does not auto-unmute when returning to NORMAL.
   if (displayMode === "MINIMIZED") {
-    useGameStore.getState().setMuted(true);
+    usePianoTapStore.getState().setMuted(true);
   }
 });
 
@@ -103,7 +103,7 @@ This app does not render name/avatar iframes; the Free4Talk host renders partici
 
 ## 6. Display Mode Handling
 
-When `DISPLAY_MODE` is `MINIMIZED`, the app must be silent. Breakout stores the mode in `useFree4TalkStore` and mutes its game audio in `App.tsx`; it does not auto-unmute when returning to `NORMAL` so an explicit mute is respected.
+When `DISPLAY_MODE` is `MINIMIZED`, the app must be silent. Piano Tap stores the mode in `useFree4TalkStore` and mutes its game audio in `App.tsx`; it does not auto-unmute when returning to `NORMAL` so an explicit mute is respected.
 
 ## 7. Full Integration Example
 
@@ -128,7 +128,7 @@ function Free4TalkIntegration() {
     const onDisplayMode = (event) => {
       const { from, data: displayMode } = event.detail;
       if (displayMode === "MINIMIZED") {
-        useGameStore.getState().setMuted(true);
+        usePianoTapStore.getState().setMuted(true);
       }
     };
 

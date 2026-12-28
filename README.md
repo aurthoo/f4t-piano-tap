@@ -1,20 +1,21 @@
-# Breakout - Free4Talk External App
+# Piano Tap - Free4Talk External App
 
-**Breakout** is a React-based brick breaker game built as an External App for [Free4Talk](https://free4talk.com). A paddle deflects a ball to smash brick walls; the game has three lives and endless levels. It runs inside an iframe within Free4Talk rooms, communicating through the Free4Talk Integration Protocol.
+**Piano Tap** is a React-based reaction tapping game built as an External App for [Free4Talk](https://free4talk.com). Tap the lowest black tile before the board scrolls past you; touching a white tile ends the run. It runs inside an iframe within Free4Talk rooms, communicating through the Free4Talk Integration Protocol.
 
 ## Overview
 
-Breakout is a classic arcade brick breaker. Move the paddle with the mouse, touch, or arrow keys, launch the ball with a click or `SPACE`, and keep it in play to clear each board. The game features:
+Piano Tap is a fast reflex game with four columns. A sequence of black tiles scrolls downward; tap the lowest one before it passes the top. A white tap or a missed target ends the run. The game features:
 
-- **Endless levels** with more brick rows and a faster ball each level
-- **Angle-based paddle hits** — where you hit the ball changes its rebound angle
-- **Score, level, and lives HUD** with a brick-shatter particle effect
-- **Best score persistence** and a new-record badge
-- **Sound toggle** and automatic muting when the room is minimized
+- **Endless tile sequence** — 900 tiles pre-generated, with no adjacent repeated column
+- **Progressive speed** — 2.4 to 5.2 px/frame, increasing by 0.25 every 8 tiles
+- **Tile score** — each successful tap is one point; best score persists and a new-record badge appears
+- **Keyboard and pointer input** — `D F J K` or `1 2 3 4`, plus mouse/touch
+- **Web Audio tones** — a note per tile, with distinct miss/wrong sounds
+- **Mute toggle** and automatic muting when the room is minimized
 - **Share score** via clipboard
 - **Responsive canvas** for desktop and mobile
 
-The app follows the [Free4Talk External App Integration Protocol](https://github.com/daoquangphuong/app-store), communicating with Free4Talk via `window.postMessage` and rendering participant profiles using iframes.
+The app follows the [Free4Talk External App Integration Protocol](https://github.com/daoquangphuong/app-store), communicating with Free4Talk via `window.postMessage`.
 
 ## Development
 
@@ -46,21 +47,23 @@ pnpm preview
 ### Project Structure
 
 ```
-f4t-breakout/
+f4t-piano-tap/
 ├── src/
 │   ├── App.tsx               # Root component with Free4Talk integration
 │   ├── App.css               # Layout, canvas, HUD, overlays
 │   ├── main.tsx              # React root rendering
-│   ├── components/Game.tsx   # Breakout canvas, input, loop, HUD, audio
+│   ├── components/PianoTap.tsx # Piano Tap canvas, input, loop, HUD, audio
 │   ├── store/free4talkStore.ts # Free4Talk participant and room state
-│   ├── store/gameStore.ts     # Zustand store (best score, mute state)
-│   └── utils/breakout.ts     # Pure game constants, types, and logic
+│   ├── store/pianoTapStore.ts # Zustand store (best score, mute state)
+│   └── utils/
+│       ├── pianoTap.ts       # Pure constants, tile sequence, and rules
+│       └── audio.ts          # Web Audio sound effects
 ├── public/
 │   ├── free4talk.js          # Free4Talk API library
 │   ├── icon.png              # 48×48 app icon
 │   └── favicon.svg
 ├── tests/
-│   ├── breakout.test.ts      # Pure logic tests
+│   ├── pianoTap.test.ts      # Pure logic tests (Vitest)
 │   ├── free4talkStore.test.mjs
 │   └── responsive-layout.test.mjs
 ├── vite.config.ts            # Vite configuration
@@ -79,7 +82,7 @@ The app integrates with Free4Talk using the official protocol:
 2. **Ready state**: `free4Talk.sendReady()` sends the initialization complete signal
 3. **Participant info**: Receives `ME`, `PARTICIPANT_LIST`, and `DISPLAY_MODE` events
 4. **Message handling**: Sends and receives TCP/UDP messages between participants
-5. **Profile rendering**: Renders participant name and avatar iframes
+5. **Profile rendering**: The Free4Talk host renders participant name and avatar iframes
 6. **Display mode handling**: Mutes audio when the display mode is `MINIMIZED`
 
 Key event listeners in `App.tsx`:
@@ -90,7 +93,7 @@ Key event listeners in `App.tsx`:
 - `free4talk:ready` - Initialization complete
 - `free4talk:message` - Message from another participant
 
-The pure game logic lives in `src/utils/breakout.ts`; `Game.tsx` owns only the canvas, rAF loop, input, HUD, overlays, and audio. This keeps the rules testable with `pnpm test`.
+The pure game rules live in `src/utils/pianoTap.ts`; `PianoTap.tsx` owns only the canvas, rAF loop, input, HUD, overlays, and audio. This keeps the rules testable with `pnpm test`.
 
 ### Testing Locally
 
@@ -105,8 +108,8 @@ The pure game logic lives in `src/utils/breakout.ts`; `Game.tsx` owns only the c
    - `free4talk:me` event received with participant ID
    - `free4talk:participant-list` updated correctly
    - `free4talk:display-mode` handled (audio mutes when minimized)
-   - START launches the ball; the paddle tracks the mouse/touch/arrow keys
-   - Score increases as bricks break; the game-over overlay shows after the third lost life
+   - START starts the run; mouse/touch or `D F J K` / `1 2 3 4` taps the columns
+   - Score increases on correct taps; a white tap or a missed target shows the game-over overlay
    - PLAY AGAIN resets; best and mute persist across reload
 
 ### Publishing Requirements
@@ -128,8 +131,8 @@ Send email to: `free4talk.help@gmail.com`
 ```
 Subject: Request to Publish an External App on Free4Talk
 
-App Name: Breakout
-App Description: A React-based brick breaker where a paddle smashes bricks through endless levels.
+App Name: Piano Tap
+App Description: A React-based reaction tapping game where you smash the lowest black tile before it scrolls past you.
 GitHub Username: your-username
 GitHub Repository: your-repo
 App Path: /
