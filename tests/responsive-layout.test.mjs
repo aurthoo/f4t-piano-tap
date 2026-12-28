@@ -27,6 +27,6 @@ test("scales overlay layout with the rendered game canvas", () => {
 });
 
 test("uses the piano tap canvas aspect ratio in the layout rules", () => {
-  assert.match(rule(".wrap"), /width:\s*min\(480px, 100%, max\(200px, calc\(\(100svh - 140px\) \* 0\.75\)\)\)/);
+  assert.match(rule(".wrap"), /width:\s*min\(480px, 100%, max\(200px, calc\(\(100svh - 35px\) \* 0\.75\)\)\)/);
   assert.doesNotMatch(component, /breakout/i);
 });
