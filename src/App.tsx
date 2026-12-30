@@ -16,9 +16,9 @@ function App() {
   useEffect(() => {
     // Keep the legacy store in sync for consumers/tests that read it.
     useFree4TalkStore.getState().setMe(hostSnapshot.me);
-    useFree4TalkStore.getState().setParticipantList([
-      ...hostSnapshot.participants,
-    ]);
+    useFree4TalkStore
+      .getState()
+      .setParticipantList([...hostSnapshot.participants]);
     useFree4TalkStore.getState().setDisplayMode(hostSnapshot.displayMode);
     useFree4TalkStore.getState().setReady(hostSnapshot.ready);
   }, [hostSnapshot]);
@@ -38,7 +38,7 @@ function App() {
   return (
     <>
       <main>{inRoom ? <MultiplayerPianoTap room={room} /> : <PianoTap />}</main>
-      <div className="footer">Made by Aurtho · v1.0.0</div>
+      <div className="footer">Made by Aurtho · v1.1.0</div>
     </>
   );
 }
