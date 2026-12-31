@@ -558,7 +558,13 @@ export default function MultiplayerPianoTap({
                   key={participant.id}
                   className={`player-chip${isLocal ? " local" : ""}`}
                 >
-                  <span className="player-name">{participant.id}</span>
+                  <iframe
+                    className="player-name-iframe"
+                    title={`name-${participant.id}`}
+                    src={`https://www.free4talk.com/external-app-client.html?type=name&id=${encodeURIComponent(participant.id)}`}
+                    sandbox="allow-scripts allow-same-origin"
+                    style={{ border: "none", background: "transparent" }}
+                  />
                   <span className="player-role">
                     {participant.role === "OWNER" ? "HOST" : "GUEST"}
                   </span>
