@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createPianoTapRoomManager, type HostSource, type HostParticipant } from "../src/multiplayer/pianoTapRoom";
 import {
   createRoomBootstrapResponse,
@@ -329,7 +329,23 @@ test("guest can JOIN before the owner roster includes them (bootstrap lags)", ()
   expect(guestRoom.getState().isSeated).toBe(true);
 });
 
-  test("spectator cannot dispatch seat actions through the room manager", () => {
+  test("owner flushes lobby actions on its own tick", () => {
+  vi.useFakeTimers();
+  try {
+    const { ownerRoom, guestRoom } = createPair();
+
+    guestRoom.dispatch({ type: "JOIN" });
+    vi.advanceTimersByTime(200);
+
+    expect(ownerRoom.getState().snapshot?.state.guestId).toBe(GUEST);
+    expect(guestRoom.getState().seat).toBe(2);
+    expect(guestRoom.getState().isSeated).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("spectator cannot dispatch seat actions through the room manager", () => {
     const { network, ownerHost, ownerRoom, guestRoom } = createPair();
     ownerHost.setParticipants([
       { id: GUEST, role: "GUEST" },

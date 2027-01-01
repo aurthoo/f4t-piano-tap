@@ -335,23 +335,31 @@ export function createPianoTapRoomManager(
         lastFrameMs = now();
         return;
       }
-      const snapshot = ownerSession.getSnapshot();
-      if (snapshot.state.phase !== "playing") {
-        lastFrameMs = now();
-        return;
-      }
 
+      const before = ownerSession.getSnapshot();
       ownerSession.flushActions();
-      const current = ownerSession.getSnapshot().state;
+      const after = ownerSession.getSnapshot();
       const nowMs = now();
       const dt = Math.min((nowMs - lastFrameMs) / (1000 / 60), 2.5);
       lastFrameMs = nowMs;
 
-      const next = advancePianoTapMultiplayer(current, dt, nowMs);
-      if (next === current) return;
+      if (after.state.phase === "playing") {
+        const next = advancePianoTapMultiplayer(after.state, dt, nowMs);
+        const shouldPublish =
+          after !== before ||
+          nowMs - lastPublishMs >= 16 ||
+          next.phase === "finished";
+        if (shouldPublish) {
+          ownerSession.publishState(next === after.state ? after.state : next);
+          lastPublishMs = nowMs;
+        }
+        return;
+      }
 
-      if (nowMs - lastPublishMs >= 16 || next.phase === "finished") {
-        ownerSession.publishState(next);
+      // Lobby/paused transitions still need to publish queued actions
+      // (JOIN, READY, START) instead of waiting for the next round.
+      if (after !== before) {
+        ownerSession.publishState(after.state);
         lastPublishMs = nowMs;
       }
     }, 1000 / 60);
