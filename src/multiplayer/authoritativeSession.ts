@@ -111,6 +111,8 @@ export function createAuthoritativeSession<TState, TAction>(
   >();
   const lastSequenceBySender = new Map<PlayerId, number>();
   const queuedActions: { action: TAction; senderId: PlayerId }[] = [];
+    let lastSnapshotAt = now();
+    let resyncTimer: ReturnType<typeof setInterval> | null = null;
 
   const report = (
     code: string,
@@ -143,17 +145,33 @@ export function createAuthoritativeSession<TState, TAction>(
     };
   };
 
-  const broadcast = () => {
-    try {
-      options.transport.sendReliable(createEnvelope(SNAPSHOT_MESSAGE, snapshot));
-    } catch {
-      report("transport.publish_threw", "error");
-    }
-  };
+  let lastTcpSnapshotMs = 0;
 
-  const publish = (next: SessionSnapshot<TState>) => {
+  const publish = (
+    next: SessionSnapshot<TState>,
+    urgent = false,
+  ) => {
     snapshot = next;
+    lastSnapshotAt = now();
     listeners.forEach((listener) => listener(snapshot));
+
+    // Live motion goes out over UDP as a best-effort copy; TCP carries an
+    // immediate copy on discrete changes and a periodic heartbeat otherwise.
+    const envelope = createEnvelope(SNAPSHOT_MESSAGE, snapshot);
+    let udpSent = false;
+    try {
+      udpSent = options.transport.sendEphemeral(envelope);
+    } catch {
+      report("transport.udp_threw", "error");
+    }
+    if (urgent || !udpSent || now() - lastTcpSnapshotMs >= 200) {
+      try {
+        options.transport.sendReliable(envelope);
+        lastTcpSnapshotMs = now();
+      } catch {
+        report("transport.publish_threw", "error");
+      }
+    }
   };
 
   const replySnapshot = (target: PlayerId) => {
@@ -181,13 +199,15 @@ export function createAuthoritativeSession<TState, TAction>(
     );
     if (nextState === snapshot.state) return false;
 
-    publish({
-      sessionId: snapshot.sessionId,
-      revision: snapshot.revision + 1,
-      ownerId: snapshot.ownerId,
-      state: nextState,
-    });
-    broadcast();
+    publish(
+      {
+        sessionId: snapshot.sessionId,
+        revision: snapshot.revision + 1,
+        ownerId: snapshot.ownerId,
+        state: nextState,
+      },
+      true,
+    );
     return true;
   };
 
@@ -280,28 +300,33 @@ export function createAuthoritativeSession<TState, TAction>(
     }
 
     if (nextState === snapshot.state) return;
-    publish({
-      sessionId: snapshot.sessionId,
-      revision: snapshot.revision + 1,
-      ownerId: snapshot.ownerId,
-      state: nextState,
-    });
-    broadcast();
+    publish(
+      {
+        sessionId: snapshot.sessionId,
+        revision: snapshot.revision + 1,
+        ownerId: snapshot.ownerId,
+        state: nextState,
+      },
+      true,
+    );
   };
-
+  
   const unsubscribe = options.transport.subscribe((message) => {
     if (disposed) return;
     if (message.sessionId !== snapshot.sessionId) return;
 
-    const lastSequence = lastSequenceBySender.get(message.senderId) ?? -1;
-    if (message.sequence <= lastSequence) {
-      report("message.stale_sequence", "warning", {
-        senderId: message.senderId,
-        sequence: message.sequence,
-      });
-      return;
+    if (message.type !== SNAPSHOT_MESSAGE) {
+      const lastSequence =
+        lastSequenceBySender.get(message.senderId) ?? -1;
+      if (message.sequence <= lastSequence) {
+        report("message.stale_sequence", "warning", {
+          senderId: message.senderId,
+          sequence: message.sequence,
+        });
+        return;
+      }
+      lastSequenceBySender.set(message.senderId, message.sequence);
     }
-    lastSequenceBySender.set(message.senderId, message.sequence);
 
     if (message.type === SNAPSHOT_REQUEST_MESSAGE) {
       if (snapshot.ownerId !== options.localPlayerId) return;
@@ -382,19 +407,29 @@ export function createAuthoritativeSession<TState, TAction>(
     report("message.unknown_type", "warning", { type: message.type });
   });
 
+  resyncTimer = setInterval(() => {
+    if (disposed) return;
+    if (snapshot.ownerId === options.localPlayerId) return;
+    if (awaitingSnapshot) return;
+    if (now() - lastSnapshotAt < 300) return;
+    requestSnapshot();
+  }, 250);
+
   const publishState = (state: TState): boolean => {
     if (disposed || snapshot.ownerId !== options.localPlayerId) return false;
     if (!options.isState(state)) {
       report("publish.invalid_state", "error");
       return false;
     }
-    publish({
-      sessionId: snapshot.sessionId,
-      revision: snapshot.revision + 1,
-      ownerId: snapshot.ownerId,
-      state,
-    });
-    broadcast();
+    publish(
+      {
+        sessionId: snapshot.sessionId,
+        revision: snapshot.revision + 1,
+        ownerId: snapshot.ownerId,
+        state,
+      },
+      false,
+    );
     return true;
   };
 
@@ -437,6 +472,10 @@ export function createAuthoritativeSession<TState, TAction>(
     clearRetryTimer();
     unsubscribe();
     queuedActions.length = 0;
+    if (resyncTimer !== null) {
+      clearInterval(resyncTimer);
+      resyncTimer = null;
+    }
     listeners.clear();
     synchronizationListeners.clear();
   };

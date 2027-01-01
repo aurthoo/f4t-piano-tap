@@ -19,6 +19,7 @@ import type {
   PianoTapMultiplayerState,
   PlayerSeatState,
 } from "../utils/pianoTapMultiplayer";
+import { profileUrl } from "../utils/profile";
 
 const KEY_COLUMNS: Record<string, number> = {
   d: 0,
@@ -284,9 +285,15 @@ export default function MultiplayerPianoTap({
     };
   }, [muted]);
 
+  const subscribeSnapshot = room.subscribeSnapshot;
+  const getSnapshot = room.getSnapshot;
+
   useEffect(() => {
-    if (room.snapshot) stateRef.current = room.snapshot.state;
-  }, [room.snapshot]);
+    stateRef.current = getSnapshot()?.state ?? null;
+    return subscribeSnapshot((snapshot) => {
+      stateRef.current = snapshot?.state ?? null;
+    });
+  }, [subscribeSnapshot, getSnapshot]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -345,7 +352,7 @@ export default function MultiplayerPianoTap({
 
   const sendTap = useCallback(
     (col: number) => {
-      const current = room.snapshot?.state;
+      const current = stateRef.current;
       if (!current || current.phase !== "playing") return;
       if (!room.isSeated || room.seat === null) return;
       const player = current.players[room.seat - 1];
@@ -561,7 +568,11 @@ export default function MultiplayerPianoTap({
                   <iframe
                     className="player-name-iframe"
                     title={`name-${participant.id}`}
-                    src={`https://www.free4talk.com/external-app-client.html?type=name&id=${encodeURIComponent(participant.id)}`}
+                    src={profileUrl("name", participant.id, {
+                      color: "#ffffff",
+                      fontSize: "14px",
+                      fontWeight: "bold",
+                    })}
                     sandbox="allow-scripts allow-same-origin"
                     style={{ border: "none", background: "transparent" }}
                   />

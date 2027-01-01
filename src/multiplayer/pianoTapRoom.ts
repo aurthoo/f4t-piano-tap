@@ -86,6 +86,11 @@ export interface PianoTapRoomManager {
   dispose(): void;
   subscribe(listener: () => void): () => void;
   subscribeStatus(listener: (status: RoomStatus) => void): () => void;
+  subscribeSnapshot(
+    listener: (snapshot: SessionSnapshot<PianoTapMultiplayerState> | null) => void,
+  ): () => void;
+  subscribeUi(listener: () => void): () => void;
+  getUiState(): PianoTapRoomState;
 }
 
 export interface PianoTapRoomManagerOptions {
@@ -160,6 +165,15 @@ export function createPianoTapRoomManager(
   };
 
   let roster: HostParticipant[] = [];
+
+  function ensureRosterParticipant(
+    id: string,
+    role: "OWNER" | "GUEST",
+  ): void {
+    if (roster.some((participant) => participant.id === id)) return;
+    roster = [...roster, { id, role }];
+    patch({ participants: roster });
+  }
   let ownerId: string | null = null;
   let ownerSession: RoomSession | null = null;
   let guestSession: RoomSession | null = null;
@@ -173,11 +187,60 @@ export function createPianoTapRoomManager(
   let unsubscribeMessages: (() => void) | null = null;
   let disposed = false;
 
-  const notify = () => listeners.forEach((listener) => listener());
+  const snapshotListeners = new Set<
+    (snapshot: SessionSnapshot<PianoTapMultiplayerState> | null) => void
+  >();
+  const uiListeners = new Set<() => void>();
+  let uiState: PianoTapRoomState = state;
+  let uiSignature = "";
+  let lastNotifiedSnapshot: SessionSnapshot<PianoTapMultiplayerState> | null =
+    state.snapshot;
+
+  function snapshotUiSignature(
+    snapshot: SessionSnapshot<PianoTapMultiplayerState> | null,
+  ): string {
+    if (!snapshot) return "none";
+    const s = snapshot.state;
+    return [
+      s.phase,
+      s.pauseReason ?? "",
+      s.result?.winnerId ?? "",
+      s.result?.reason ?? "",
+      ...s.players.map(
+        (player) =>
+          `${player.id ?? "-"}:${player.score}:${player.ready ? 1 : 0}:${player.alive ? 1 : 0}:${player.endReason ?? ""}`,
+      ),
+    ].join("|");
+  }
+
+  function recomputeUi() {
+    const signature = [
+      state.status,
+      state.local?.id ?? "",
+      state.participants.map((participant) => `${participant.id}:${participant.role}`).join("|"),
+      state.isOwner ? 1 : 0,
+      state.seat ?? 0,
+      state.isSeated ? 1 : 0,
+      state.error ?? "",
+      state.sessionId ?? "",
+      snapshotUiSignature(state.snapshot),
+    ].join("|");
+    if (signature === uiSignature) return;
+    uiSignature = signature;
+    uiState = state;
+    uiListeners.forEach((listener) => listener());
+  }
 
   const patch = (next: Partial<PianoTapRoomState>) => {
     state = { ...state, ...next };
-    notify();
+    if (
+      Object.prototype.hasOwnProperty.call(next, "snapshot") &&
+      next.snapshot !== lastNotifiedSnapshot
+    ) {
+      lastNotifiedSnapshot = next.snapshot ?? null;
+      snapshotListeners.forEach((listener) => listener(lastNotifiedSnapshot));
+    }
+    recomputeUi();
   };
 
   const setStatus = (status: RoomStatus) => {
@@ -287,7 +350,7 @@ export function createPianoTapRoomManager(
       const next = advancePianoTapMultiplayer(current, dt, nowMs);
       if (next === current) return;
 
-      if (nowMs - lastPublishMs >= 50 || next.phase === "finished") {
+      if (nowMs - lastPublishMs >= 16 || next.phase === "finished") {
         ownerSession.publishState(next);
         lastPublishMs = nowMs;
       }
@@ -475,6 +538,8 @@ export function createPianoTapRoomManager(
         ownerId,
       );
       if (request) {
+        if (request.guestId !== event.from) return;
+        ensureRosterParticipant(event.from, "GUEST");
         const sessionIdValue = ownerSession.getSnapshot().sessionId;
         const response = createRoomBootstrapResponse(
           {
@@ -482,11 +547,11 @@ export function createPianoTapRoomManager(
             type: "REQUEST",
             requestId: request.requestId,
             ownerId: ownerId,
-            guestId: request.guestId,
+            guestId: event.from,
           },
           sessionIdValue,
         );
-        host.sendTcpMessage(request.guestId, response);
+        host.sendTcpMessage(event.from, response);
       }
       return;
     }
@@ -639,5 +704,18 @@ export function createPianoTapRoomManager(
     dispose,
     subscribe,
     subscribeStatus,
+    subscribeSnapshot: (listener) => {
+      snapshotListeners.add(listener);
+      return () => {
+        snapshotListeners.delete(listener);
+      };
+    },
+    subscribeUi: (listener) => {
+      uiListeners.add(listener);
+      return () => {
+        uiListeners.delete(listener);
+      };
+    },
+    getUiState: () => uiState,
   };
 }

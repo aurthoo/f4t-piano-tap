@@ -299,6 +299,36 @@ test("guest bootstraps automatically and syncs to the owner lobby", () => {
   expect(ownerRoom.getState().snapshot?.state.guestId).toBe(GUEST);
 });
 
+test("guest can JOIN before the owner roster includes them (bootstrap lags)", () => {
+  const network = new FakeNetwork();
+  const ownerHost = new FakeHostSource(
+    network,
+    { id: OWNER, role: "OWNER" },
+    [],
+  );
+  const guestHost = new FakeHostSource(
+    network,
+    { id: GUEST, role: "GUEST" },
+    [{ id: OWNER, role: "OWNER" }],
+  );
+  network.add(ownerHost);
+  network.add(guestHost);
+  const ownerRoom = createPianoTapRoomManager({ host: ownerHost });
+  const guestRoom = createPianoTapRoomManager({ host: guestHost });
+
+  expect(guestRoom.getState().status).toBe("lobby");
+  // The bootstrap itself must authorize the guest before the external
+  // participant list catches up.
+  expect(ids(ownerRoom.getState().participants)).toEqual([OWNER, GUEST]);
+
+  guestRoom.dispatch({ type: "JOIN" });
+  ownerRoom.flush();
+
+  expect(ownerRoom.getState().snapshot?.state.guestId).toBe(GUEST);
+  expect(guestRoom.getState().seat).toBe(2);
+  expect(guestRoom.getState().isSeated).toBe(true);
+});
+
   test("spectator cannot dispatch seat actions through the room manager", () => {
     const { network, ownerHost, ownerRoom, guestRoom } = createPair();
     ownerHost.setParticipants([
